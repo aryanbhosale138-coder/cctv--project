@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Live CCTV</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+</head>
+<body style="background-color: black; color: white; text-align: center; margin-top: 50px; font-family: sans-serif;">
+    <h2>CCTV चालू आहे... 🔴</h2>
+    <p>कृपया ही स्क्रीन बंद करू नका.</p>
+    
+    <p id="status" style="color: #00ff00; font-weight: bold;">सर्व्हरला जोडत आहे...</p>
+    
+    <video id="video" width="320" height="240" autoplay playsinline muted style="display:none;"></video>
+    <canvas id="canvas" width="640" height="480" style="display:none;"></canvas>
+    
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('canvas');
+        const context = canvas.getContext('2d');
+        const statusText = document.getElementById('status');
+        let framesSent = 0;
+
+        navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } })
+            .then(stream => {
+                video.srcObject = stream;
+                statusText.innerText = "कॅमेरा चालू झाला. डेटा पाठवत आहे...";
+                setInterval(sendFrame, 100); 
+            })
+            .catch(err => {
+                statusText.innerText = "❌ कॅमेरा चालू होऊ शकला नाही.";
+                statusText.style.color = "red";
+                alert("कॅमेरा चालू होऊ शकला नाही. कृपया परवानगी द्या.");
+            });
+
+        function sendFrame() {
+            if (video.readyState === video.HAVE_ENOUGH_DATA) {
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                const dataURL = canvas.toDataURL('image/jpeg', 0.5); 
+                
+                fetch('/receive_frame', {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        // प्रॉब्लेम २ चे सोल्यूशन: Ngrok चे वॉर्निंग पेज बायपास करण्यासाठी
+                        'ngrok-skip-browser-warning': 'true' 
+                    },
+                    body: JSON.stringify({ image: dataURL })
+                }).then(response => {
+                    if(response.ok) {
+                        framesSent++;
+                        statusText.innerText = `✅ सर्व्हरला डेटा जात आहे... (Frames: ${framesSent})`;
+                    }
+                }).catch(err => {
+                    statusText.innerText = "❌ सर्व्हरला डेटा जात नाहीये! कनेक्शन तपासा.";
+                    statusText.style.color = "red";
+                });
+            }
+        }
+    </script>
+</body>
+</html>
